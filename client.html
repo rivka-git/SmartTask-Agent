@@ -107,7 +107,7 @@
                 const data = await response.json();
                 return data.response;
             } catch (error) {
-                return `שגיאה בחיבור לשרת: ${error.message}`;
+                return `שגיאה: ${error.message}`;
             }
         }
 

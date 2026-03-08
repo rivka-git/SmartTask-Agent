@@ -47,12 +47,24 @@ For add_task, extract ONLY the core action:
 
 Dates: מחר="{(datetime.now() + timedelta(days=1)).strftime('%Y-%m-%d')}", היום="{datetime.now().strftime('%Y-%m-%d')}"
 
-Return JSON: {{"function_name": "name", "parameters": {{"title": "clean_title", "start_date": "date"}}}}
+IMPORTANT: Return ONLY valid JSON, no markdown, no explanation, no extra text.
+Format: {{"function_name": "name", "parameters": {{"title": "clean_title", "start_date": "date"}}}}
 """
     
     try:
-        decision_response = call_gemini(decision_prompt)
+        decision_response = call_gemini(decision_prompt).strip()
+        
+        # ניקוי markdown אם יש
+        if '```' in decision_response:
+            start = decision_response.find('{"')
+            end = decision_response.rfind('}')
+            if start != -1 and end != -1:
+                decision_response = decision_response[start:end+1]
+        
         decision = json.loads(decision_response)
+        
+        if not decision or not isinstance(decision, dict):
+            return "לא הצלחתי להבין את הבקשה. נסי לנסח אחרת."
         
         function_name = decision.get("function_name")
         parameters = decision.get("parameters", {})
@@ -65,20 +77,22 @@ Return JSON: {{"function_name": "name", "parameters": {{"title": "clean_title", 
         elif function_name == "delete_task":
             result = delete_task(**parameters)
         else:
-            result = "לא הצלחתי להבין"
+            return "לא הצלחתי להבין איזו פעולה לבצע."
         
         # Gemini מנסח תגובה יפה
         response_prompt = f"""
-User: "{query}"
-Executed: {function_name}
+User said: "{query}"
+Action: {function_name}
 Result: {json.dumps(result, ensure_ascii=False)}
 
-Write a friendly Hebrew response explaining what happened.
+Write ONE short Hebrew sentence confirming what was done. No JSON, no markdown, just text.
 """
         
-        final_response = call_gemini(response_prompt)
-        return final_response
+        final_response = call_gemini(response_prompt).strip()
+        return final_response if final_response else "בוצע בהצלחה!"
         
+    except json.JSONDecodeError as e:
+        return f"שגיאת פענוח: {decision_response[:100]}..."
     except Exception as e:
         return f"שגיאה: {str(e)}"
 
